@@ -27,5 +27,11 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
+    /* Log satırları dosyaya/boruya yönlendirildiğinde de hemen görünsün:
+     * stdout'u satır tamponlu yap. */
+    if (setvbuf(stdout, NULL, _IOLBF, 0) != 0) {
+        fprintf(stderr, "broker: setvbuf başarısız\n");
+    }
+
     return broker_run(socket_path) == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
