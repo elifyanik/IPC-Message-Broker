@@ -1,11 +1,167 @@
+#include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
+#include <unistd.h>
+
 #include "broker.h"
 #include "routing.h"
 
 /*
- * Adım 1: yalnızca iskelet. Soket kurulumu (Adım 2) ve poll() olay
- * döngüsü (Adım 3) sonraki adımlarda buraya eklenecek.
+ * fd'yi kapatır; close() hatasını raporlar ama programı durdurmaz.
+ * (Her sistem çağrısının dönüş değeri kontrol edilir kuralı.)
  */
+static void close_fd(int fd)
+{
+    if (close(fd) == -1) {
+        perror("close");
+    }
+}
+
+/* Socket dosyasını siler. Dosya zaten yoksa (ENOENT) sorun değildir. */
+static void remove_socket_file(const char *path)
+{
+    if (unlink(path) == -1 && errno != ENOENT) {
+        perror("unlink");
+    }
+}
+
+/*
+ * fd'yi non-blocking moda alır.
+ * fcntl(F_GETFL) mevcut bayrakları okur, F_SETFL ile O_NONBLOCK eklenir.
+ * Böylece accept/read/write veri yoksa beklemek yerine hemen EAGAIN döner;
+ * tek thread'li poll() döngüsünün hiçbir istemcide takılmaması için şart.
+ */
+static int set_nonblocking(int fd)
+{
+    int flags = fcntl(fd, F_GETFL, 0);
+    if (flags == -1) {
+        perror("fcntl(F_GETFL)");
+        return -1;
+    }
+    if (fcntl(fd, F_SETFL, flags | O_NONBLOCK) == -1) {
+        perror("fcntl(F_SETFL)");
+        return -1;
+    }
+    return 0;
+}
+
+/*
+ * Önceki çalıştırmadan kalmış socket dosyasını güvenli şekilde temizler.
+ * Dönüş: 0 = bind için yol hazır, -1 = devam edilemez.
+ *
+ * Mantık:
+ *  - Dosya yoksa: yapılacak bir şey yok.
+ *  - Dosya socket değilse: yanlışlıkla başka bir dosyayı silmemek için dur.
+ *  - Socket ise connect() dene: biri cevap veriyorsa başka bir broker
+ *    çalışıyordur, dur. ECONNREFUSED ise dosya "ölü"dür, unlink et.
+ */
+static int clear_stale_socket(const struct sockaddr_un *addr)
+{
+    struct stat st;
+
+    if (lstat(addr->sun_path, &st) == -1) {
+        if (errno == ENOENT) {
+            return 0;
+        }
+        perror("lstat");
+        return -1;
+    }
+
+    if (!S_ISSOCK(st.st_mode)) {
+        fprintf(stderr, "broker: %s var ama socket dosyası değil, silinmedi\n",
+                addr->sun_path);
+        return -1;
+    }
+
+    int probe = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (probe == -1) {
+        perror("socket (probe)");
+        return -1;
+    }
+
+    int rc = connect(probe, (const struct sockaddr *)addr, sizeof *addr);
+    int saved_errno = errno;
+    close_fd(probe);
+
+    if (rc == 0) {
+        fprintf(stderr, "broker: %s üzerinde zaten çalışan bir broker var\n",
+                addr->sun_path);
+        return -1;
+    }
+    if (saved_errno != ECONNREFUSED) {
+        errno = saved_errno;
+        perror("connect (probe)");
+        return -1;
+    }
+
+    /* Kimse dinlemiyor: önceki çökmeden kalan dosya, güvenle silinebilir. */
+    if (unlink(addr->sun_path) == -1) {
+        perror("unlink (stale socket)");
+        return -1;
+    }
+    return 0;
+}
+
+/*
+ * Dinleyen UNIX domain socket'i oluşturur.
+ * Dönüş: dinleyen fd, hata durumunda -1 (bu durumda hiçbir kaynak açık kalmaz).
+ */
+static int create_listen_socket(const char *path)
+{
+    struct sockaddr_un addr;
+    memset(&addr, 0, sizeof addr);
+    addr.sun_family = AF_UNIX;
+
+    /* sun_path sabit boyutlu bir dizi (Linux'ta 108 byte); sonundaki '\0'
+     * için de yer kalmalı. Sığmayan yolu sessizce kesmek yerine reddediyoruz. */
+    if (strlen(path) >= sizeof addr.sun_path) {
+        fprintf(stderr, "broker: socket yolu çok uzun (en fazla %zu karakter)\n",
+                sizeof addr.sun_path - 1);
+        return -1;
+    }
+    strcpy(addr.sun_path, path);
+
+    if (clear_stale_socket(&addr) == -1) {
+        return -1;
+    }
+
+    /* AF_UNIX: aynı makinedeki süreçler arası iletişim, adres bir dosya yolu.
+     * SOCK_STREAM: bağlantılı, sıralı bir byte akışı (TCP benzeri). */
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd == -1) {
+        perror("socket");
+        return -1;
+    }
+
+    /* bind: socket'i dosya yoluna bağlar; socket dosyası bu anda oluşur. */
+    if (bind(fd, (const struct sockaddr *)&addr, sizeof addr) == -1) {
+        perror("bind");
+        close_fd(fd);
+        return -1;
+    }
+
+    /* listen: socket'i pasif (dinleyen) yapar. SOMAXCONN, henüz accept
+     * edilmemiş bağlantılar için çekirdeğin tutacağı en büyük kuyruk. */
+    if (listen(fd, SOMAXCONN) == -1) {
+        perror("listen");
+        close_fd(fd);
+        remove_socket_file(path);
+        return -1;
+    }
+
+    if (set_nonblocking(fd) == -1) {
+        close_fd(fd);
+        remove_socket_file(path);
+        return -1;
+    }
+
+    return fd;
+}
+
 int broker_run(const char *socket_path)
 {
     if (routing_init() != 0) {
@@ -13,8 +169,22 @@ int broker_run(const char *socket_path)
         return -1;
     }
 
-    printf("broker: socket yolu = %s (henüz dinlemiyor)\n", socket_path);
+    int listen_fd = create_listen_socket(socket_path);
+    if (listen_fd == -1) {
+        routing_shutdown();
+        return -1;
+    }
 
+    printf("broker: %s dinleniyor\n", socket_path);
+    fflush(stdout);
+
+    /* GEÇİCİ (Adım 2): olay döngüsü henüz yok. Socket dosyasını kontrol
+     * edebilmek için kısa süre bekleyip temiz kapanıyoruz.
+     * Adım 3'te bu satır poll() döngüsüyle değiştirilecek. */
+    sleep(5);
+
+    close_fd(listen_fd);
+    remove_socket_file(socket_path);
     routing_shutdown();
     return 0;
 }
