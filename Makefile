@@ -1,18 +1,21 @@
-CC      ?= gcc
-CFLAGS  := -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Wpedantic -g -Iinclude
+CXX      ?= g++
+CXXFLAGS := -std=c++17 -Wall -Wextra -Wpedantic -g -Iinclude
 
 # Üye 2'nin modülü hazır olana kadar stub ile derlenir.
-# Gerçek modül gelince: make ROUTING_SRC="src/protocol.c src/topic.c src/queue.c"
-ROUTING_SRC ?= tests/stubs/routing_stub.c
+# Gerçek modül gelince: make ROUTING_SRC="src/protocol.cpp src/topic.cpp src/queue.cpp"
+ROUTING_SRC ?= tests/stubs/routing_stub.cpp
 
-SRC := src/main.c src/broker.c $(ROUTING_SRC)
-OBJ := $(SRC:.c=.o)
+SRC := src/main.cpp src/broker.cpp $(ROUTING_SRC)
+OBJ := $(SRC:.cpp=.o)
 
 broker: $(OBJ)
-	$(CC) $(CFLAGS) -o $@ $(OBJ)
+	$(CXX) $(CXXFLAGS) -o $@ $(OBJ)
 
-%.o: %.c
-	$(CC) $(CFLAGS) -c -o $@ $<
+# Basit ama güvenli: herhangi bir başlık değişirse tüm nesneler yeniden derlenir.
+$(OBJ): $(wildcard include/*.hpp)
+
+%.o: %.cpp
+	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
 clean:
 	rm -f broker $(OBJ)
