@@ -2,6 +2,7 @@
 #define BROKER_HPP
 
 #include <array>
+#include <csignal>
 #include <string>
 
 #include "config.hpp"
@@ -26,12 +27,14 @@ public:
     Broker& operator=(const Broker&) = delete;
 
     // Broker'ı başlatır ve döngü bitene kadar çalıştırır.
+    // stop_flag: sinyal işleyicinin set ettiği bayrak (main.cpp); 1 olunca
+    // döngü biter ve temiz kapanış yapılır.
     // true = temiz bitiş, false = başlatma/çalışma hatası.
-    bool run();
+    bool run(const volatile std::sig_atomic_t& stop_flag);
 
 private:
     bool open_listen_socket();
-    bool event_loop();
+    bool event_loop(const volatile std::sig_atomic_t& stop_flag);
     void accept_clients();
     void handle_readable(int id);
     void close_client(int id);

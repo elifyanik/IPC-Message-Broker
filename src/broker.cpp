@@ -148,7 +148,7 @@ Broker::~Broker()
     }
 }
 
-bool Broker::run()
+bool Broker::run(const volatile std::sig_atomic_t& stop_flag)
 {
     // Exception döngüden dışarı sızmaz: burada yakalanır, false döner ve
     // nesne yok olunca yıkıcı tüm kaynakları temizler.
@@ -165,9 +165,13 @@ bool Broker::run()
 
         std::cout << "broker: " << socket_path_ << " dinleniyor" << std::endl;
 
-        // Adım 6'ya kadar döngüden yalnızca poll() hatasıyla çıkılır;
-        // Ctrl+C süreci doğrudan sonlandırır (temiz kapanış Adım 6'da).
-        return event_loop();
+        // Döngü SIGINT/SIGTERM ile (true) ya da poll() hatasıyla (false) biter.
+        // Her iki durumda da asıl temizliği yıkıcı yapar.
+        bool ok = event_loop(stop_flag);
+        if (ok) {
+            std::cout << "broker: kapanış sinyali alındı, kapatılıyor" << std::endl;
+        }
+        return ok;
     } catch (const std::exception& e) {
         std::cerr << "broker: beklenmeyen hata: " << e.what() << '\n';
     } catch (...) {
@@ -338,14 +342,20 @@ void Broker::handle_readable(int id)
  * bekler; böylece boşta CPU harcamadan hiçbir istemcide takılmadan çalışırız.
  *
  * Diziler sabit boyutlu std::array: döngü içinde bellek ayırma yok, dolayısıyla
- * bad_alloc da yok. Dönüş: false = poll() hatası.
+ * bad_alloc da yok.
+ *
+ * Kapanış: stop_flag her turun başında kontrol edilir. Sinyal poll()
+ * beklerken gelirse poll() -1/EINTR döner (SA_RESTART yok), döngü başa
+ * döner ve bayrağı görür.
+ *
+ * Dönüş: true = sinyalle temiz çıkış, false = poll() hatası.
  */
-bool Broker::event_loop()
+bool Broker::event_loop(const volatile std::sig_atomic_t& stop_flag)
 {
     std::array<pollfd, MAX_CLIENTS + 1> pfds{};
     std::array<int, MAX_CLIENTS + 1> slot_of{};  // pfds indeksi -> client_id
 
-    for (;;) {
+    while (!stop_flag) {
         int nfds = 0;
 
         pfds[nfds] = pollfd{listen_fd_.get(), POLLIN, 0};
@@ -365,7 +375,7 @@ bool Broker::event_loop()
         int ready = ::poll(pfds.data(), static_cast<nfds_t>(nfds), -1);
         if (ready == -1) {
             if (errno == EINTR) {
-                continue;               // sinyal geldi: döngüyü yeniden kur
+                continue;               // sinyal geldi: başa dön, bayrağı kontrol et
             }
             log_errno("poll");
             return false;
@@ -392,4 +402,5 @@ bool Broker::event_loop()
             accept_clients();
         }
     }
+    return true;
 }
