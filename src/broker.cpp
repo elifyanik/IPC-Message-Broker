@@ -340,6 +340,68 @@ void Broker::handle_readable(int id)
 }
 
 /*
+ * İstemcinin çıkış kuyruğundaki veriyi socket'e yazar.
+ *
+ * write(): veriyi çekirdeğin bu socket için tuttuğu gönderme tamponuna
+ * kopyalar ve kaç byte aldığını döndürür. Non-blocking socket'te tampon
+ * kısmen doluysa istenenden AZ byte yazabilir (kısmi yazma); tamamen
+ * doluysa beklemek yerine -1/EAGAIN döner.
+ *
+ * Kısmi yazmada konum: yazılan n byte routing::consume() ile kuyruktan
+ * düşülür; kuyruk her zaman gönderilmemiş ilk byte'tan başlar. Broker'ın
+ * ayrı bir ofset tutmasına gerek kalmaz.
+ *
+ * send(..., MSG_NOSIGNAL) yerine write(): SIGPIPE zaten yok sayılıyor
+ * (main.cpp), kopmuş istemciye yazma -1/EPIPE döner. MSG_NOSIGNAL macOS'ta
+ * yok; write() ile kod her iki sistemde de derlenir.
+ */
+void Broker::handle_writable(int id)
+{
+    for (;;) {
+        std::string_view data = routing::pending(id);
+        if (data.empty()) {
+            return;                     // kuyruk boşaldı: sonraki turda POLLOUT izlenmez
+        }
+
+        ssize_t n = ::write(clients_[id].fd.get(), data.data(), data.size());
+        if (n > 0) {
+            routing::consume(id, static_cast<std::size_t>(n));
+            continue;                   // kalan varsa yazmayı sürdür
+        }
+        if (n == -1 && errno == EINTR) {
+            continue;                   // sinyal kesti: tekrar dene
+        }
+        if (n == -1 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            return;                     // gönderme tamponu dolu: diğer istemcilere geç,
+                                        // POLLOUT gelince kaldığımız yerden devam
+        }
+        // EPIPE/ECONNRESET: istemci gitmiş. (n == 0 boş olmayan veri için
+        // beklenmez; olursa da ilerleme olmadığından bağlantıyı kapatırız.)
+        if (n == -1) {
+            log_errno("write");
+        }
+        close_client(id);
+        return;
+    }
+}
+
+/*
+ * Çıkış kuyruğu MAX_OUT_QUEUE'yu aşan (veriyi okuyamayacak kadar yavaş)
+ * istemcileri kapatır. Kapatmak, tek bir yavaş istemci yüzünden broker'ın
+ * belleğinin sınırsız büyümesini engeller; diğer istemciler etkilenmez.
+ */
+void Broker::close_overflowed_clients()
+{
+    for (int id = 0; id < MAX_CLIENTS; ++id) {
+        if (clients_[id].in_use() && routing::overflowed(id)) {
+            std::cerr << "broker: istemci " << id
+                      << " yavaş istemci (çıkış kuyruğu taşmış), kapatılıyor\n";
+            close_client(id);
+        }
+    }
+}
+
+/*
  * Ana olay döngüsü (tek thread).
  * Her turda izlenecek fd'lerin listesi baştan kurulur: [0] dinleyen socket,
  * sonrakiler bağlı istemciler. poll() bunlardan en az biri hazır olana kadar
@@ -366,13 +428,25 @@ bool Broker::event_loop(const volatile std::sig_atomic_t& stop_flag)
         slot_of[nfds] = -1;
         ++nfds;
 
+        // Yavaş istemciler: bir istemcinin PUB'u BAŞKA bir istemcinin
+        // kuyruğunu taşırabilir. Bu yüzden taşma, o anda işlenen istemciye
+        // bağlı değil; her turun başında tüm istemciler için kontrol edilir.
+        close_overflowed_clients();
+
         for (int id = 0; id < MAX_CLIENTS; ++id) {
-            if (clients_[id].in_use()) {
-                // POLLOUT Adım 5'te eklenecek.
-                pfds[nfds] = pollfd{clients_[id].fd.get(), POLLIN, 0};
-                slot_of[nfds] = id;
-                ++nfds;
+            if (!clients_[id].in_use()) {
+                continue;
             }
+            // POLLOUT yalnızca gönderilecek veri varsa izlenir. Boşta bir
+            // socket neredeyse her zaman yazılabilir olduğundan, sürekli
+            // izlersek poll() hemen döner ve döngü CPU'yu %100 yakar.
+            short events = POLLIN;
+            if (!routing::pending(id).empty()) {
+                events |= POLLOUT;
+            }
+            pfds[nfds] = pollfd{clients_[id].fd.get(), events, 0};
+            slot_of[nfds] = id;
+            ++nfds;
         }
 
         // Zaman aşımı -1: bir olay gelene kadar süresiz bekle.
@@ -399,6 +473,11 @@ bool Broker::event_loop(const volatile std::sig_atomic_t& stop_flag)
                 handle_readable(id);
             } else if (re & (POLLERR | POLLNVAL)) {
                 close_client(id);
+                continue;
+            }
+            // Okuma sırasında istemci kapanmış olabilir: önce kontrol et.
+            if ((re & POLLOUT) && clients_[id].in_use()) {
+                handle_writable(id);
             }
         }
 

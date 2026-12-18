@@ -37,6 +37,8 @@ private:
     bool event_loop(const volatile std::sig_atomic_t& stop_flag);
     void accept_clients();
     void handle_readable(int id);
+    void handle_writable(int id);
+    void close_overflowed_clients();
     void close_client(int id);
     int  find_free_slot() const;
 
