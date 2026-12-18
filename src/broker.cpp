@@ -4,6 +4,7 @@
 #include <cstring>
 #include <exception>
 #include <iostream>
+#include <string_view>
 #include <utility>
 
 #include <fcntl.h>
@@ -250,7 +251,7 @@ int Broker::find_free_slot() const
 void Broker::close_client(int id)
 {
     routing::client_remove(id);
-    clients_[id].fd.reset();
+    clients_[id].reset();               // fd kapanır, giriş tamponu temizlenir
     std::cout << "broker: istemci " << id << " ayrıldı" << std::endl;
 }
 
@@ -304,11 +305,14 @@ void Broker::accept_clients()
 }
 
 /*
- * İstemciden gelen veriyi okur.
- * GEÇİCİ (Adım 3): veri yalnızca okunup atılır. Okumak yine de şart:
- * okunmayan veri poll()'un sürekli POLLIN döndürmesine yol açar, ayrıca
- * bağlantının kapandığını read() == 0 ile anlarız.
- * Adım 4'te satır tamponu ve routing::handle_line() buraya gelecek.
+ * İstemciden gelen veriyi okur ve satır tamponuna verir.
+ *
+ * POLLIN başına YALNIZCA BİR read() yapılır. poll() level-triggered'dır:
+ * okunmamış veri kalırsa bir sonraki turda yine POLLIN döner. Böylece çok
+ * veri gönderen bir istemci döngüyü tekeline alamaz, diğer istemciler de
+ * her turda sıra alır (adillik).
+ *
+ * read() == 0: karşı taraf bağlantıyı kapattı (EOF).
  */
 void Broker::handle_readable(int id)
 {
@@ -320,8 +324,8 @@ void Broker::handle_readable(int id)
     } while (n == -1 && errno == EINTR);
 
     if (n > 0) {
-        std::cout << "broker: istemci " << id << ": " << n
-                  << " byte alındı (henüz işlenmiyor)" << std::endl;
+        clients_[id].process_input(
+            id, std::string_view(buf.data(), static_cast<std::size_t>(n)));
         return;
     }
     if (n == 0) {

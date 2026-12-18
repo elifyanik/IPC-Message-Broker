@@ -2,8 +2,10 @@
  * GEÇİCİ STUB — Üye 2'nin gerçek modülü hazır olana kadar broker'ı
  * derleyip test edebilmek için. Topic/abonelik mantığı YOK:
  * her satırı "ECHO <satır>" olarak aynı istemciye geri kuyruklar.
+ * Çıkış yazımı Adım 5'te geleceği için çağrılar stderr'e de loglanır.
  */
 #include <array>
+#include <iostream>
 #include <string>
 #include <string_view>
 
@@ -46,13 +48,18 @@ void client_remove(int id) { queues[id] = ClientQueue{}; }
 
 void handle_line(int id, std::string_view line)
 {
+    std::cerr << "stub: istemci " << id << " satır: \"" << line << "\"\n";
     std::string reply = "ECHO ";
     reply.append(line);
     reply.push_back('\n');
     enqueue(id, reply);
 }
 
-void line_too_long(int id) { enqueue(id, "ERR MESSAGE_TOO_LONG\n"); }
+void line_too_long(int id)
+{
+    std::cerr << "stub: istemci " << id << " line_too_long\n";
+    enqueue(id, "ERR MESSAGE_TOO_LONG\n");
+}
 
 std::string_view pending(int id) { return queues[id].out; }
 

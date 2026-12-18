@@ -3,9 +3,9 @@
 
 /*
  * ============================================================
- *  TASLAK ARAYÜZ — Broker Core (Üye 1) <-> Routing Engine (Üye 2)
- *  C++ sürümü (seçenek B). Üye 2 / ekip onayı BEKLENİYOR;
- *  onaylanana kadar değişebilir.
+ *  ORTAK ARAYÜZ — Broker Core (Üye 1) <-> Routing Engine (Üye 2)
+ *  C++ sürümü (seçenek B). Üye 2 tarafından onaylandı.
+ *  Değişiklik gerekirse ekipçe kararlaştırılır.
  * ============================================================
  *
  * client_id: broker'ın istemciye verdiği slot numarası, 0..MAX_CLIENTS-1.

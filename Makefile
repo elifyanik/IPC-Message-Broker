@@ -5,7 +5,7 @@ CXXFLAGS := -std=c++17 -Wall -Wextra -Wpedantic -g -Iinclude
 # Gerçek modül gelince: make ROUTING_SRC="src/protocol.cpp src/topic.cpp src/queue.cpp"
 ROUTING_SRC ?= tests/stubs/routing_stub.cpp
 
-SRC := src/main.cpp src/broker.cpp $(ROUTING_SRC)
+SRC := src/main.cpp src/broker.cpp src/connection.cpp $(ROUTING_SRC)
 OBJ := $(SRC:.cpp=.o)
 
 broker: $(OBJ)
