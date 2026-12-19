@@ -3,6 +3,7 @@
 
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <fcntl.h>
 #include <cerrno>
 #include <cstring>
 #include <stdexcept>
@@ -26,12 +27,34 @@ void Client::connect(const std::string& socket_path)
                 socket_path.c_str(),
                 socket_path.size() + 1);
 
+    // SOCK_CLOEXEC ve MSG_NOSIGNAL Linux'a özgü; macOS'ta da derlensin diye
+    // aynı davranış fcntl() ve SO_NOSIGPIPE ile sağlanıyor.
+#ifdef SOCK_CLOEXEC
     UniqueFd fd(::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0));
+#else
+    UniqueFd fd(::socket(AF_UNIX, SOCK_STREAM, 0));
+#endif
 
     if (!fd.valid()) {
         throw std::system_error(
             errno, std::generic_category(), "socket");
     }
+
+#ifndef SOCK_CLOEXEC
+    if (::fcntl(fd.get(), F_SETFD, FD_CLOEXEC) == -1) {
+        throw std::system_error(
+            errno, std::generic_category(), "fcntl");
+    }
+#endif
+
+#ifdef SO_NOSIGPIPE
+    int on = 1;
+    if (::setsockopt(fd.get(), SOL_SOCKET, SO_NOSIGPIPE,
+                     &on, sizeof(on)) == -1) {
+        throw std::system_error(
+            errno, std::generic_category(), "setsockopt");
+    }
+#endif
 
     if (::connect(fd.get(),
                   reinterpret_cast<sockaddr*>(&address),
@@ -95,7 +118,11 @@ void Client::send_line(const std::string& line)
             socket_.get(),
             data.data() + total_sent,
             data.size() - total_sent,
+#ifdef MSG_NOSIGNAL
             MSG_NOSIGNAL);
+#else
+            0);
+#endif
 
         if (sent < 0) {
             if (errno == EINTR) {
