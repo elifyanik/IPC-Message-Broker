@@ -38,9 +38,10 @@ $(ALL_OBJ): $(wildcard include/*.hpp)
 %.o: %.cpp
 >$(CXX) $(CXXFLAGS) -c -o $@ $<
 
-# Start an isolated broker and run automated tests
+# Run all automated test suites
 test: broker publisher subscriber client_smoke_test
 >bash tests/run_tests.sh
+>timeout 180s python3 -u tests/core_tests.py ./broker
 
 clean:
 >rm -f broker publisher subscriber client_smoke_test $(ALL_OBJ)

@@ -72,11 +72,12 @@ The system consists of three main components:
 - Bash
 - Python 3
 - GNU coreutils
+- lsof (for file descriptor leak checks)
 
 On Ubuntu:
 
 ```bash
-sudo apt install build-essential python3
+sudo apt install build-essential python3 lsof
 ```
 
 Optional dependencies for performance visualization:
@@ -206,15 +207,19 @@ Run the complete test suite:
 make test
 ```
 
-The test runner starts an isolated broker instance, executes
-the tests and automatically cleans up temporary resources.
+The test suites start isolated broker instances, execute
+the tests and automatically clean up temporary resources.
+The Broker Core suite may take more than one minute to complete.
 
 | Test group | Checks / tests |
 |---|---:|
 | Client SDK smoke checks | 7 |
 | Broker integration tests | 19 |
 | CLI tests | 7 |
-| Total | 33 |
+| Broker Core checks | 22 |
+| Total | 55 |
+
+The total includes individual checks and test cases. Some scenarios overlap between test suites. The full count assumes lsof is installed and its check runs.
 
 Test coverage includes:
 
@@ -232,6 +237,11 @@ Test coverage includes:
 - Slow consumer and output queue overflow handling.
 - Concurrent publishers.
 - Publisher and subscriber CLI behavior.
+- File descriptor leak checks.
+- Repeated connection and disconnection cycles.
+- Graceful shutdown using SIGTERM and SIGINT.
+- Stale socket recovery after SIGKILL.
+- CRLF command termination.
 
 ### Concurrent Publisher Test
 
@@ -382,7 +392,10 @@ IPC-Message-Broker/
 │   ├── publisher.cpp
 │   ├── routing.cpp
 │   └── subscriber.cpp
+├── docs/
+│   └── broker-core.md
 ├── tests/
+│   ├── core_tests.py
 │   ├── stubs/
 │   ├── client_smoke_test.cpp
 │   ├── integration_test.py
