@@ -3,3 +3,12 @@ broker
 build/
 *.sock
 .DS_Store
+
+# Client applications and test executables
+/publisher
+/subscriber
+/client_smoke_test
+
+# Python test cache
+__pycache__/
+*.pyc

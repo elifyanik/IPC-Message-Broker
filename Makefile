@@ -1,23 +1,48 @@
 CXX      ?= g++
 CXXFLAGS := -std=c++17 -Wall -Wextra -Wpedantic -g -Iinclude
 
-# Üye 2'nin modülü hazır olana kadar stub ile derlenir.
-# Gerçek modül gelince: make ROUTING_SRC="src/protocol.cpp src/topic.cpp src/queue.cpp"
+.RECIPEPREFIX := >
+.DEFAULT_GOAL := all
+
+# Broker and routing engine
 ROUTING_SRC := src/routing.cpp
 
 SRC := src/main.cpp src/broker.cpp src/connection.cpp $(ROUTING_SRC)
 OBJ := $(SRC:.cpp=.o)
 
-broker: $(OBJ)
-	$(CXX) $(CXXFLAGS) -o $@ $(OBJ)
+# Client SDK and applications
+CLIENT_OBJ := src/client.o
+PUBLISHER_OBJ := src/publisher.o $(CLIENT_OBJ)
+SUBSCRIBER_OBJ := src/subscriber.o $(CLIENT_OBJ)
+TEST_OBJ := tests/client_smoke_test.o $(CLIENT_OBJ)
 
-# Basit ama güvenli: herhangi bir başlık değişirse tüm nesneler yeniden derlenir.
-$(OBJ): $(wildcard include/*.hpp)
+ALL_OBJ := $(sort $(OBJ) $(PUBLISHER_OBJ) $(SUBSCRIBER_OBJ) $(TEST_OBJ))
+
+all: broker publisher subscriber
+
+broker: $(OBJ)
+>$(CXX) $(CXXFLAGS) -o $@ $^
+
+publisher: $(PUBLISHER_OBJ)
+>$(CXX) $(CXXFLAGS) -o $@ $^
+
+subscriber: $(SUBSCRIBER_OBJ)
+>$(CXX) $(CXXFLAGS) -o $@ $^
+
+client_smoke_test: $(TEST_OBJ)
+>$(CXX) $(CXXFLAGS) -o $@ $^
+
+# Rebuild objects when headers change
+$(ALL_OBJ): $(wildcard include/*.hpp)
 
 %.o: %.cpp
-	$(CXX) $(CXXFLAGS) -c -o $@ $<
+>$(CXX) $(CXXFLAGS) -c -o $@ $<
+
+# Start an isolated broker and run automated tests
+test: broker publisher subscriber client_smoke_test
+>bash tests/run_tests.sh
 
 clean:
-	rm -f broker $(OBJ)
+>rm -f broker publisher subscriber client_smoke_test $(ALL_OBJ)
 
-.PHONY: clean
+.PHONY: all test clean
