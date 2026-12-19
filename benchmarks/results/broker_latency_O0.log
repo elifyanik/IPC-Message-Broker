@@ -1,0 +1,6 @@
+broker: /tmp/ipc-benchmark.aCCJ2d/O0.sock dinleniyor
+broker: istemci 0 bağlandı (fd=4)
+broker: istemci 1 bağlandı (fd=5)
+broker: istemci 0 ayrıldı
+broker: istemci 1 ayrıldı
+broker: kapanış sinyali alındı, kapatılıyor

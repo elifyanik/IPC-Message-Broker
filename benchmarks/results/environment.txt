@@ -1,0 +1,93 @@
+=== BENCHMARK ENVIRONMENT ===
+2026-12-19T17:26:22+03:00
+
+PRETTY_NAME="Ubuntu 26.04.1 LTS"
+NAME="Ubuntu"
+VERSION_ID="26.04"
+VERSION="26.04.1 LTS (Resolute Raccoon)"
+VERSION_CODENAME=resolute
+ID=ubuntu
+ID_LIKE=debian
+HOME_URL="https://www.ubuntu.com/"
+SUPPORT_URL="https://help.ubuntu.com/"
+BUG_REPORT_URL="https://bugs.launchpad.net/ubuntu/"
+PRIVACY_POLICY_URL="https://www.ubuntu.com/legal/terms-and-policies/privacy-policy"
+UBUNTU_CODENAME=resolute
+LOGO=ubuntu-logo
+
+Linux 7.0.0-48-generic x86_64 GNU/Linux
+
+Mimari:                                  x86_64
+İşlemci işlem-kipi:                      32-bit, 64-bit
+Address sizes:                           46 bits physical, 48 bits virtual
+Bayt Sıralaması:                         Little Endian
+İşlemciler:                              20
+Çevrimiçi işlemci(ler) listesi:          0-19
+Sağlayıcı Kimliği:                       GenuineIntel
+Modem ismi:                              12th Gen Intel(R) Core(TM) i7-12700T
+İşlemci ailesi:                          6
+Model:                                   151
+Çekirdek başına iş parçacığı:            2
+Soket başına çekirdek:                   12
+Soket(ler):                              1
+Adımlama:                                2
+CPU(s) scaling MHz:                      27%
+İşlemci en yüksek MHz:                   4700,0000
+İşlemci asgari MHz:                      800,0000
+BogoMIPS:                                2764,80
+Bayraklar:                               fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc art arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf tsc_known_freq pni pclmulqdq dtes64 monitor ds_cpl vmx smx est tm2 ssse3 sdbg fma cx16 xtpr pdcm pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm abm 3dnowprefetch cpuid_fault epb ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb intel_pt sha_ni xsaveopt xsavec xgetbv1 xsaves split_lock_detect user_shstk avx_vnni dtherm ida arat pln pts hwp hwp_notify hwp_act_window hwp_epp hwp_pkg_req hfi vnmi umip pku ospke waitpkg gfni vaes vpclmulqdq rdpid movdiri movdir64b fsrm md_clear serialize pconfig arch_lbr ibt flush_l1d arch_capabilities
+Sanallaştırma:                           VT-x
+L1d önbelleği:                           512 KiB (12 instances)
+L1i önbelleği:                           512 KiB (12 instances)
+L2 önbelleği:                            12 MiB (9 instances)
+L3 önbelleği:                            25 MiB (1 instance)
+NUMA düğümü(leri):                       1
+NUMA düğüm0 işlemci:                     0-19
+Vulnerability Gather data sampling:      Not affected
+Vulnerability Ghostwrite:                Not affected
+Vulnerability L1tf:                      Not affected
+Vulnerability Mds:                       Not affected
+Vulnerability Meltdown:                  Not affected
+Vulnerability Mmio stale data:           Not affected
+Vulnerability Old microcode:             Not affected
+Vulnerability Reg file data sampling:    Mitigation; Clear Register File
+Vulnerability Retbleed:                  Not affected
+Vulnerability Spec rstack overflow:      Not affected
+Vulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl
+Vulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization
+Vulnerability Spectre v2:                Mitigation; Enhanced / Automatic IBRS; IBPB conditional; PBRSB-eIBRS SW sequence; BHI BHI_DIS_S
+Vulnerability Srbds:                     Not affected
+Vulnerability Tsa:                       Not affected
+Vulnerability Tsx async abort:           Not affected
+Vulnerability Vmscape:                   Mitigation; IBPB before exit to userspace
+Vulnerability indirect target selection: Not affected
+Vulnerability itlb multihit:             Not affected
+
+               total        used        free      shared  buff/cache   available
+Bellek:         30Gi       7,4Gi        16Gi       3,2Gi       9,3Gi        23Gi
+Takas:         8,0Gi          0B       8,0Gi
+
+g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+Copyright (C) 2025 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+
+feature/client-sdk-testing
+
+cc27a6a41fca7b898e2d46392aaae8edaf980f5d
+
+ M .gitignore
+ M Makefile
+?? benchmarks/
+?? include/client.hpp
+?? src/client.cpp
+?? src/publisher.cpp
+?? src/subscriber.cpp
+?? tests/cli_test.py
+?? tests/client_smoke_test.cpp
+?? tests/integration_test.py
+?? tests/run_tests.sh
+
+Compiler profiles: -O0 -g and -O2 -g
+C++ standard: C++17
